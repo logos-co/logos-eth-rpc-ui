@@ -7,7 +7,7 @@
 #include <QTimer>
 
 #include "rep_eth_rpc_ui_source.h"
-#include "logos_ui_plugin_context.h"
+#include "logos_module_context.h"
 
 /// An in-flight claim that EXPIRES. An async callback can simply never fire, so a guard
 /// derived from one is a deadline, never a latch.
@@ -47,7 +47,7 @@ private:
 // modes edited here. Nothing on this class reaches an account, a balance or a key — it
 // configures transport, and reads back what eth_rpc says about it.
 class EthRpcUiBackend : public EthRpcUiSimpleSource,
-                        public LogosUiPluginContext
+                        public LogosModuleContext
 {
 public:
     void refresh() override;
