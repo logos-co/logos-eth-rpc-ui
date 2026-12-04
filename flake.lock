@@ -85,11 +85,11 @@
         "verified_proxy_module": "verified_proxy_module"
       },
       "locked": {
-        "lastModified": 1795552578,
-        "narHash": "sha256-dCRrr03jizRP8x1fvLoSKHLcCpGdVBNOhb4nVtm2QhY=",
+        "lastModified": 1796406968,
+        "narHash": "sha256-fdXkhqIaNLJCuRaTOn+WsNIfpJOf+IXDZB2B5gLlOqk=",
         "owner": "logos-co",
         "repo": "logos-evm-eth-rpc-module",
-        "rev": "9590ff37ab4a93f579fb71a3de35cff9139633ac",
+        "rev": "b8a165021dfd19e7180538ec6da368140239a004",
         "type": "github"
       },
       "original": {
