@@ -1,0 +1,30 @@
+{
+  "name": "rpc_configure_requester",
+  "display_name": "RPC Configure Requester",
+  "version": "1.0.0",
+  "type": "ui_qml",
+  "interface": "universal",
+  "category": "testing",
+  "description": "Test fixture for eth_rpc_ui: an app whose backend asks for evm.rpc.configure through intents_module (not a real app)",
+  "main": "rpc_configure_requester_plugin",
+  "backend": "module",
+  "icon": "src/icons/icon.png",
+  "view": "qml/Main.qml",
+  "dependencies": [],
+  "interface_dependencies": [
+    { "name": "intents", "file": "contracts/intents.lidl", "input": "logos-intents-module" }
+  ],
+  "uses": [
+    { "intent": "evm.rpc.configure", "cardinality": "single" }
+  ],
+  "codegen": {
+    "rep": "src/RpcConfigureRequester.rep",
+    "backend_class": "RpcConfigureRequesterBackend",
+    "backend_header": "RpcConfigureRequesterBackend.h"
+  },
+  "nix": {
+    "packages": { "build": [], "runtime": [] },
+    "external_libraries": [],
+    "cmake": { "find_packages": [], "extra_sources": [] }
+  }
+}

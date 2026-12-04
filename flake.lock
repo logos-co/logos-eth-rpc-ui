@@ -165,6 +165,26 @@
         "type": "github"
       }
     },
+    "logos-intents-module": {
+      "inputs": {
+        "logos-module-builder": [
+          "logos-module-builder"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795626807,
+        "narHash": "sha256-GUC7H7oLF+wCSjt2qRTtpYLQkjiBlX1tFL72j0e7k6w=",
+        "owner": "logos-co",
+        "repo": "logos-intents-module",
+        "rev": "76b1901b9dd6d76991ba58c1bdae78708354a8b8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "logos-co",
+        "repo": "logos-intents-module",
+        "type": "github"
+      }
+    },
     "logos-lidl": {
       "inputs": {
         "logos-nix": [
@@ -2373,6 +2393,7 @@
       "inputs": {
         "beacon_api_module": "beacon_api_module",
         "eth_rpc_module": "eth_rpc_module",
+        "logos-intents-module": "logos-intents-module",
         "logos-module-builder": "logos-module-builder"
       }
     },

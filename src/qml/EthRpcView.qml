@@ -57,6 +57,8 @@ Item {
 
         // Endpoints and verified-routing mode are what this app is; being brought here IS
         // the request, so answer at once. `handoff: true` leaves the user here afterwards.
+        // Basecamp's QML intent path, which eth_wallet_ui still asks on from its view. Through
+        // intents_module the backend's deliver() answers instead.
         function onIntentRequested(requestId, intent, params, requesterName) {
             if (intent !== "evm.rpc.configure") return
             logos.respond(requestId, true, ({}), "")

@@ -73,10 +73,17 @@ public:
     void setBeaconTransport(int chainId, QString proxy, bool proxyRequired,
                             int timeoutSecs) override;
 
+    /// intents_module's delivery of evm.rpc.configure, a hand-off answered on arrival. The
+    /// generated glue lets no one else call it.
+    QString deliver(const QString &dispatch, const QString &intent, const QString &paramsJson,
+                    const QString &requester);
+
 protected:
     void onContextReady() override;
 
 private:
+    void respondIntent(const QString &dispatch, bool ok, const QString &error);
+
     /// Surface a module's refusal verbatim. The rule that produced it lives there, so
     /// restating it here would be a second copy free to drift.
     bool failed(const QString &reply, const QString &context,
