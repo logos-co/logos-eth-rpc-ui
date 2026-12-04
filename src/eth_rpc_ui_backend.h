@@ -7,7 +7,7 @@
 #include <QTimer>
 
 #include "rep_eth_rpc_ui_source.h"
-#include "logos_ui_plugin_context.h"
+#include "logos_module_context.h"
 
 /// An in-flight claim that EXPIRES. An async callback can simply never fire, so a guard
 /// derived from one is a deadline, never a latch.
@@ -47,7 +47,7 @@ private:
 // modes edited here. Nothing on this class reaches an account, a balance or a key — it
 // configures transport, and reads back what eth_rpc says about it.
 class EthRpcUiBackend : public EthRpcUiSimpleSource,
-                        public LogosUiPluginContext
+                        public LogosModuleContext
 {
 public:
     void refresh() override;
@@ -73,10 +73,17 @@ public:
     void setBeaconTransport(int chainId, QString proxy, bool proxyRequired,
                             int timeoutSecs) override;
 
+    /// intents_module's delivery of evm.rpc.configure, a hand-off answered on arrival. The
+    /// generated glue lets no one else call it.
+    QString deliver(const QString &dispatch, const QString &intent, const QString &paramsJson,
+                    const QString &requester);
+
 protected:
     void onContextReady() override;
 
 private:
+    void respondIntent(const QString &dispatch, bool ok, const QString &error);
+
     /// Surface a module's refusal verbatim. The rule that produced it lives there, so
     /// restating it here would be a second copy free to drift.
     bool failed(const QString &reply, const QString &context,

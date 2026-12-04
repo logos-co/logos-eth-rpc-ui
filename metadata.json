@@ -8,11 +8,15 @@
   "description": "Device-wide JSON-RPC endpoints and light-client verified routing, shared by every Logos wallet on this device.",
   "author": "Logos Core Team",
   "main": "eth_rpc_ui_plugin",
+  "backend": "module",
   "icon": "src/icons/eth_rpc.png",
   "view": "qml/EthRpcView.qml",
   "dependencies": [
     { "name": "eth_rpc_module", "version": "~0.2.0" },
     { "name": "beacon_api_module", "version": "~0.2.0" }
+  ],
+  "interface_dependencies": [
+    { "name": "intents", "file": "contracts/intents.lidl", "input": "logos-intents-module" }
   ],
   "provides": [
     { "intent": "evm.rpc.configure", "handoff": true }

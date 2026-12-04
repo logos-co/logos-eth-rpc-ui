@@ -36,7 +36,13 @@ jobs:
         run: nix build -L .#lgx
 
   qml:
+    name: qml (design system ${{ matrix.ds }})
     environment: ${{ (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') && 'public-cache' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Basecamp master's, and Basecamp 0.4.0's, the oldest Basecamp the view supports.
+        ds: [basecamp-master, b632215a4d0574bbe98ce901d423709daf1de404]
     # `nix build` proves NOTHING about the QML: mkLogosQmlModule only copies
     # src/qml, so a green build is perfectly compatible with `import
     # Logos.Thmee` — and an unresolved import takes the whole view down at
@@ -49,10 +55,25 @@ jobs:
       # The design system is NOT a flake input: it is static-linked into the
       # host binary, so the plugin declares nothing. Its SOURCE tree is still
       # what qmllint needs to resolve Logos.* — checked out here rather than
-      # added to the lock for a lint's sake.
+      # added to the lock for a lint's sake, at the revision Basecamp master
+      # ships and at Basecamp 0.4.0's.
+      - name: Find the design-system revision
+        id: ds
+        shell: bash
+        run: |
+          set -euo pipefail
+          rev=${{ matrix.ds }}
+          if [ "$rev" = basecamp-master ]; then
+            rev=$(curl -fsSL https://raw.githubusercontent.com/logos-co/logos-basecamp/master/flake.lock \
+                  | jq -r '.nodes as $n | $n[$n[.root].inputs["logos-design-system"]].locked.rev')
+          fi
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no design-system revision ($rev)"; exit 1; }
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
           repository: logos-co/logos-design-system
+          ref: ${{ steps.ds.outputs.rev }}
           path: .design-system
 
       - name: Install Nix and set up the shared cache

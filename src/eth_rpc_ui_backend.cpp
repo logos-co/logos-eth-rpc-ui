@@ -2,6 +2,7 @@
 
 #include <limits>
 
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -32,6 +33,10 @@ constexpr int kDefaultBeaconTimeoutSecs = 15;
 // A beacon test is bounded by the chain's own beacon timeout, which may be up to 120 s. The
 // call waits for that plus this, rather than reporting a slow answer as none.
 constexpr int kBeaconTestMarginMs = 5000;
+
+const QString kIntentsModule = QStringLiteral("intents_module");
+const QString kConfigureIntent = QStringLiteral("evm.rpc.configure");
+constexpr int kIntentCallMs = 10000;
 
 QJsonObject parseObject(const QString &reply)
 {
@@ -530,4 +535,27 @@ void EthRpcUiBackend::setBeaconTransport(int chainId, QString proxy, bool proxyR
     if (!failed(modules().beacon_api_module.set_beacon_config(chainId, compact(patch)),
                 QStringLiteral("beacon transport"), QStringLiteral("beacon_api")))
         refreshBeacon();
+}
+
+// ── intents_module ──────────────────────────────────────────────────────────────────────
+
+// A hand-off: being brought here is the request. Basecamp raises the app, and the person
+// stays here afterwards.
+QString EthRpcUiBackend::deliver(const QString &dispatch, const QString &intent,
+                                 const QString &, const QString &requester)
+{
+    if (intent != kConfigureIntent || !isContextReady())
+        return QStringLiteral("{\"ok\":false}");
+    qInfo().noquote() << "eth_rpc_ui:" << kConfigureIntent << "for" << requester;
+    // Answered after this call returns: intents_module takes the delivery first.
+    QTimer::singleShot(0, this, [this, dispatch] { respondIntent(dispatch, true, QString()); });
+    return QStringLiteral("{\"ok\":true}");
+}
+
+void EthRpcUiBackend::respondIntent(const QString &dispatch, bool ok, const QString &error)
+{
+    if (dispatch.isEmpty() || !isContextReady())
+        return;
+    modules().bind_intents(kIntentsModule).respondAsync(dispatch, ok, QStringLiteral("{}"),
+        ok ? QString() : error, [](QString) {}, Timeout(kIntentCallMs));
 }

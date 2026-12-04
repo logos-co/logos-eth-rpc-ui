@@ -85,6 +85,17 @@ applies on its next start, `beacon_api`'s failover and proxy do not apply to it,
 to start on a chain set to go through a proxy. Edits are gated on the chain having an eth_rpc
 configuration, like the rest of the form; removing a chain here leaves its beacon providers.
 
+## Intents
+
+The app provides `evm.rpc.configure`, a hand-off: being brought here is the request. Its
+backend, `eth_rpc_ui_backend`, takes it from `intents_module` (`deliver()`) and answers at once;
+an app still asking on Basecamp's QML intent path (`eth_wallet_ui`, from its view) reaches the
+view, which answers the same way.
+
+It asks for `evm.verified_routing.operate` when a verdict names something to go and do. That ask
+stays on the view's QML path: the Verified Proxy app answers it only there, and each path reaches
+only its own providers.
+
 ## Known limits
 
 - **Chain ids are `int` on the wire.** The `.rep` carries `chainId` as `int`, so an id above
@@ -96,7 +107,7 @@ configuration, like the rest of the form; removing a chain here leaves its beaco
 - **One chain's verdict at a time.** A screen showing all three verdicts at once would need a
   batched verdict call in `eth_rpc_module`, which does not exist.
 
-## Build
+## Build and test
 
 `ws build` **SKIPs** the EVM repos — they have no `dep-graph.nix` entry — and exits 0, so a
 green `ws build` here proves nothing. Build directly:
@@ -106,3 +117,13 @@ nix build '.#lgx'
 ```
 
 `nix` only sees git-tracked files: `git add -A` before every build.
+
+`nix run .#ui-tests` runs `tests/*.mjs` in Basecamp's standalone mode, with
+`tests/fixtures/rpc_configure_requester` (an app whose backend asks for `evm.rpc.configure`)
+installed beside this one. The `intent-provider` check builds the backend and checks that it
+takes `intents_module`'s deliveries:
+
+```bash
+nix run .#ui-tests
+nix build .#checks.aarch64-darwin.intent-provider
+```
