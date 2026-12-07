@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Every job only checks out and reads the Nix cache.
+permissions:
+  contents: read
+
 jobs:
   build:
     environment: ${{ (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') && 'public-cache' || '' }}
