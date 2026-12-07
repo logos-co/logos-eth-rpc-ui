@@ -87,8 +87,8 @@
         '';
 
       # tests/backend: EthRpcUiBackend itself against fakes of the SDK the builder generates:
-      # deliver() answering, the unload waiting for the answers and the routing ask, and nothing
-      # calling a module once the app is closing.
+      # deliver() answering, the unload waiting for the answers and the routing ask, the routing
+      # ask read again on every arm, and nothing calling a module once the app is closing.
       backendTests = system:
         let pkgs = logos-module-builder.inputs.nixpkgs.legacyPackages.${system};
         in pkgs.stdenv.mkDerivation {
@@ -99,7 +99,7 @@
           dontWrapQtApps = true;
           cmakeDir = "../tests/backend";
           doCheck = true;
-          checkPhase = "./deliver_test && ./unload_test";
+          checkPhase = "./deliver_test && ./unload_test && ./routing_test";
           installPhase = "touch $out";
         };
     in

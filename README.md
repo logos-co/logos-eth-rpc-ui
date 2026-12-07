@@ -100,10 +100,12 @@ It asks for `evm.verified_routing.operate` when a verdict names something to go 
 view hands the ask to its backend (`askOperateVerifiedRouting`), which makes it through
 `intents_module`, and reads how it went (`routingJson`). A newer ask withdraws the one it
 replaces, closing the app withdraws the ask still open (one still on its way once
-`intents_module` takes it), and a request `intents_module` held when it restarted ends as
-`failed`. Neither
-direction uses Basecamp's QML intent path, so an app still asking for `evm.rpc.configure` from
-its view, or a Verified Proxy app answering only there, is not reached: release this with the
+`intents_module` takes it) and waits for every withdrawal, those sent before as well. Whenever
+the subscription to `intents_module` is armed, the first time or after a restart, the open
+request is read again: a settle sent before then is not missed, and a request a restarted
+`intents_module` no longer holds (`unknown_handle`) ends as `failed`. Neither direction uses
+Basecamp's QML intent path, so an app still asking for `evm.rpc.configure` from its view, or a
+Verified Proxy app answering only there, is not reached: release this with the
 `eth_wallet_ui` and `verified_proxy_ui` that ask and answer through `intents_module`.
 
 ## Known limits
@@ -135,8 +137,9 @@ soon after a click in the asking app (`--intents-attention interactive`). The `i
 check builds the backend and checks that it takes `intents_module`'s deliveries; CI fails on any
 `logos.request`, `logos.respond` or `onIntentRequested` in the view. `backend-tests`
 (`tests/backend`, in CI) builds the backend against fakes of the SDK the builder generates and
-drives `deliver()` through closing the app with answers and the routing ask still out, and
-checks that nothing calls a module once the app is closing:
+drives `deliver()` and the routing ask through closing the app with answers, requests and
+withdrawals still out and through the subscription arming, and checks that nothing calls a
+module once the app is closing:
 
 ```bash
 nix run .#ui-tests

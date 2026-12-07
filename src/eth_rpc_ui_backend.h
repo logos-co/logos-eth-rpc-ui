@@ -123,7 +123,7 @@ private:
     /// Verdict polls in a row that learned nothing.
     int m_verdictSilent = 0;
     IntentAsk m_routingAsk;
-    /// request() calls whose reply hasn't come, and withdrawals sent while closing, not answered yet.
+    /// request() calls whose reply hasn't come, and withdrawals not answered yet.
     int m_requesting = 0;
     int m_withdrawing = 0;
     /// Deliveries taken whose answer intents_module hasn't replied to, or whose call hasn't

@@ -6,13 +6,15 @@
 // other synchronous calls with an empty reply, verified_proxy_status() at once with nothing, and
 // no other asynchronous call. intents_module records each respond and answers it, from the event loop or,
 // while holdResponds, when the test releases it, with the next of the test's answers (taken,
-// once they run out); request() and cancel() wait for the test to answer them. The answers are
+// once they run out); request(), result() and cancel() wait for the test to answer them, and the
+// test fires the settled event and the subscription's status. The answers are
 // posted to `events`, so those still pending when a test ends go with it rather than reach the
 // next test's backend.
 
 #include <QCoreApplication>
 #include <QList>
 #include <QObject>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -107,12 +109,15 @@ struct Intents {
         bool holdResponds = false;
         QList<std::function<void()>> heldResponds;
         QList<Callback> requests, cancels;  // request() and cancel() calls, waiting for answers
+        QList<QPair<QString, Callback>> results;  // result() calls, by handle
+        std::function<void(const QString&)> settled;
+        std::function<void(logos::SubStatus, std::uint64_t)> subscriptionStatus;
         QObject events;
     };
     State* state = nullptr;
 
-    template <typename... A> bool onSettled(A&&...) { return true; }
-    template <typename... A> bool onSubscriptionStatus(A&&...) { return true; }
+    template <typename F> bool onSettled(F f) { state->settled = f; return true; }
+    template <typename F> void onSubscriptionStatus(F f) { state->subscriptionStatus = f; }
 
     void respondAsyncResult(const QString& dispatch, bool ok, const QString&, const QString& error,
                             Callback callback, Timeout = Timeout()) {
@@ -127,7 +132,9 @@ struct Intents {
     void requestAsyncResult(const QString&, const QString&, Callback callback, Timeout = Timeout()) {
         state->requests.append(callback);
     }
-    void resultAsyncResult(const QString&, const QString&, Callback, Timeout = Timeout()) {}
+    void resultAsyncResult(const QString& handle, const QString&, Callback callback, Timeout = Timeout()) {
+        state->results.append({handle, callback});
+    }
     void cancelAsyncResult(const QString&, const QString&, Callback callback, Timeout = Timeout()) {
         state->cancels.append(callback);
     }
@@ -144,10 +151,16 @@ struct LogosModules {
         if (!intents.heldResponds.isEmpty()) intents.heldResponds.takeFirst()();
     }
     // Answers the oldest request() with a handle intents_module took.
-    void answerRequest() {
+    void answerRequest(const QString& handle = QStringLiteral("h-1")) {
         logos::AsyncResult<QString> r;
-        r.value = QStringLiteral(R"({"ok":true,"handle":"h-1","receipt":"r-1"})");
+        r.value = QStringLiteral(R"({"ok":true,"handle":"%1","receipt":"r-%1"})").arg(handle);
         if (!intents.requests.isEmpty()) intents.requests.takeFirst()(r);
+    }
+    // Answers the oldest result() with `reply`, intents_module's JSON.
+    void answerResult(const QString& reply) {
+        logos::AsyncResult<QString> r;
+        r.value = reply;
+        if (!intents.results.isEmpty()) intents.results.takeFirst().second(r);
     }
     void answerCancel() {
         logos::AsyncResult<QString> r;

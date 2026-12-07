@@ -16,7 +16,7 @@ qt6_add_repc_sources(backend ../../src/eth_rpc_ui.rep)
 target_include_directories(backend BEFORE PUBLIC fakes ../../src ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(backend PUBLIC Qt6::Core Qt6::RemoteObjects)
 
-foreach(test deliver_test unload_test)
+foreach(test deliver_test unload_test routing_test)
     add_executable(${test} ${test}.cpp)
     target_link_libraries(${test} PRIVATE backend Qt6::Test)
 endforeach()

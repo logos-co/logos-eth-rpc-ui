@@ -173,16 +173,16 @@ void EthRpcUiBackend::onContextReady()
     modules().bind_intents(kIntentsModule).onSettled([this](const QString &handle) {
         QTimer::singleShot(0, this, [this, handle] { fetchRouting(handle); });
     });
-    // Armed again: intents_module started over, and the request it held never settles.
+    // Armed, the first time or again: a settle sent before then never came, so the open request
+    // is read again. One intents_module doesn't hold (it started over) answers unknown_handle
+    // and ends as failed.
     modules().bind_intents(kIntentsModule).onSubscriptionStatus([this](logos::SubStatus status, std::uint64_t generation) {
-        if (status != logos::SubStatus::Armed || generation <= 1)
+        if (status != logos::SubStatus::Armed)
             return;
-        QTimer::singleShot(0, this, [this] {
-            const QJsonObject s = m_routingAsk.restarted();
-            if (s.isEmpty())
-                return;
-            qInfo() << "eth_rpc_ui: intents_module started over; its request is gone";
-            setRoutingJson(compact(s));
+        QTimer::singleShot(0, this, [this, generation] {
+            if (generation > 1 && !m_routingAsk.handle.isEmpty())
+                qInfo() << "eth_rpc_ui: intents_module started over; reading its request again";
+            fetchRouting(m_routingAsk.handle);
         });
     });
 
@@ -663,29 +663,25 @@ void EthRpcUiBackend::withdraw(const IntentAsk::Open &open)
 {
     if (open.handle.isEmpty() || !isContextReady())
         return;
-    // While the app closes, the unload waits for intents_module to take each withdrawal.
-    if (m_unloading) {
-        ++m_withdrawing;
-        modules().bind_intents(kIntentsModule).cancelAsyncResult(open.handle, open.receipt,
-            [this](logos::AsyncResult<QString>) {
-                --m_withdrawing;
-                finishUnload();
-            },
-            Timeout(kUnloadCallMs));
-        return;
-    }
+    // Counted until intents_module replies, also one sent before the app started closing: the
+    // unload waits for each.
+    ++m_withdrawing;
     modules().bind_intents(kIntentsModule).cancelAsyncResult(open.handle, open.receipt,
-        [](logos::AsyncResult<QString>) {}, Timeout(kIntentCallMs));
+        [this](logos::AsyncResult<QString>) {
+            --m_withdrawing;
+            finishUnload();
+        },
+        Timeout(m_unloading ? kUnloadCallMs : kIntentCallMs));
 }
 
 LogosShutdown EthRpcUiBackend::aboutToUnload()
 {
     // Nobody is left here to hear the routing ask's answer: it is withdrawn. One whose request()
     // call is still on its way is withdrawn when its reply brings the handle, within that call's
-    // budget. The unload waits for all of it, and for the answers to evm.rpc.configure: those
-    // already sent, and those to deliveries taken but not yet answered, or taken during the
-    // unload. Every call has a Timeout, so the wait ends. The provider isn't told: what it shows
-    // stays up.
+    // budget. The unload waits for all of it, for a withdrawal sent earlier when a newer ask
+    // replaced one, and for the answers to evm.rpc.configure: those already sent, and those to
+    // deliveries taken but not yet answered, or taken during the unload. Every call has a
+    // Timeout, so the wait ends. The provider isn't told: what it shows stays up.
     m_unloading = true;
     m_verdictPoll.stop();
     withdraw(m_routingAsk.drop());
