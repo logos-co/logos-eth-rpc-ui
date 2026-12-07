@@ -66,6 +66,12 @@ class EthRpcUi
     SLOT(void removeBeaconProvider(int chainId, QString id))
     // A live light-client fetch. Async: it can take the chain's whole beacon timeout.
     SLOT(void testBeaconProvider(int chainId, QString id))
+
+    // Ask whoever provides evm.verified_routing.operate (the Verified Proxy app) to take over,
+    // through intents_module. How it went: { n, state: asking | waiting | ok | error, error? },
+    // `error` in intents_module's codes.
+    SLOT(void askOperateVerifiedRouting())
+    PROP(QString routingJson="{}" READONLY)
     // Writes all three. An empty proxy clears it.
     SLOT(void setBeaconTransport(int chainId, QString proxy, bool proxyRequired, int timeoutSecs))
 }

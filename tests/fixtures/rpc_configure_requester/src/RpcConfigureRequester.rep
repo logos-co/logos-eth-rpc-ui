@@ -5,4 +5,17 @@ class RpcConfigureRequester
     PROP(QString status="idle" READONLY)   // "#<n> <outcome>" of the newest request
 
     SLOT(void ask())
+
+    // The other way: it provides evm.verified_routing.operate, which eth_rpc_ui asks for.
+    // `{ intent, params, requester }` of the newest delivery, and how many there were.
+    PROP(QString lastJson="{}" READONLY)
+    PROP(int delivered=0 READONLY)
+    // How the next deliveries of `intent` are answered: ok, or refused with `error`; with error
+    // "hold", not until answerHeld().
+    SLOT(void setAnswer(QString intent, bool ok, QString error))
+    // Answer the deliveries held so far: ok, or refused with `error`. What intents_module said
+    // to the latest answer, "taken" or "refused", and how many it said.
+    SLOT(void answerHeld(bool ok, QString error))
+    PROP(QString lastRespond="" READONLY)
+    PROP(int responds=0 READONLY)
 }

@@ -6,6 +6,7 @@
 #include <QString>
 #include <QTimer>
 
+#include "eth_rpc_ui_asks.h"
 #include "rep_eth_rpc_ui_source.h"
 #include "logos_module_context.h"
 
@@ -73,6 +74,8 @@ public:
     void setBeaconTransport(int chainId, QString proxy, bool proxyRequired,
                             int timeoutSecs) override;
 
+    void askOperateVerifiedRouting() override;
+
     /// intents_module's delivery of evm.rpc.configure, a hand-off answered on arrival. The
     /// generated glue lets no one else call it.
     QString deliver(const QString &dispatch, const QString &intent, const QString &paramsJson,
@@ -80,9 +83,19 @@ public:
 
 protected:
     void onContextReady() override;
+    /// The app is closing: the routing ask still open is withdrawn first.
+    LogosShutdown aboutToUnload() override;
 
 private:
-    void respondIntent(const QString &dispatch, bool ok, const QString &error);
+    void respondIntent(const QString &dispatch, bool ok, const QString &error, int timeoutMs);
+    /// The routing ask's result, pulled once it settled (or right after the request, in case it
+    /// already had).
+    void fetchRouting(const QString &handle);
+    /// Withdraw a request nothing waits on any more.
+    void withdraw(const IntentAsk::Open &open);
+    /// The app closing: it is done once no request() reply, withdrawal or answer's reply is
+    /// awaited.
+    void finishUnload();
 
     /// Surface a module's refusal verbatim. The rule that produced it lives there, so
     /// restating it here would be a second copy free to drift.
@@ -109,4 +122,14 @@ private:
     InFlight m_beaconProbeInFlight;
     /// Verdict polls in a row that learned nothing.
     int m_verdictSilent = 0;
+    IntentAsk m_routingAsk;
+    /// request() calls whose reply hasn't come, and withdrawals sent while closing, not answered yet.
+    int m_requesting = 0;
+    int m_withdrawing = 0;
+    /// Deliveries taken whose answer intents_module hasn't replied to, or whose call hasn't
+    /// failed, yet.
+    int m_answering = 0;
+    bool m_unloading = false;    ///< aboutToUnload() ran: nothing new starts, a delivery is answered failed
+    bool m_unloadWaits = false;  ///< it returned Asynchronous and unloadFinished() hasn't run
+    bool m_unloadDone = false;   ///< it returned Synchronous or unloadFinished() ran: deliveries are refused
 };

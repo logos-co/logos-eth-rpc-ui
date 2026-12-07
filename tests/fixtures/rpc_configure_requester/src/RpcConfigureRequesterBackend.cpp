@@ -59,6 +59,45 @@ void RpcConfigureRequesterBackend::fetchResult(const QString& handle) {
         Timeout(kCallMs));
 }
 
+void RpcConfigureRequesterBackend::setAnswer(QString intent, bool ok, QString error) {
+    m_answers.insert(intent, qMakePair(ok, error));
+}
+
+QString RpcConfigureRequesterBackend::deliver(const QString& dispatch, const QString& intent,
+                                              const QString& paramsJson, const QString& requester) {
+    const QJsonObject last{{QStringLiteral("intent"), intent},
+                           {QStringLiteral("params"), parse(paramsJson)},
+                           {QStringLiteral("requester"), requester}};
+    setLastJson(QString::fromUtf8(QJsonDocument(last).toJson(QJsonDocument::Compact)));
+    setDelivered(delivered() + 1);
+    const QPair<bool, QString> answer = m_answers.value(intent, qMakePair(true, QString()));
+    if (!answer.first && answer.second == QLatin1String("hold")) {
+        m_held << dispatch;
+        return QStringLiteral("{\"ok\":true}");
+    }
+    // Answered after this call returns: intents_module takes the delivery first.
+    QMetaObject::invokeMethod(this, [this, dispatch, answer] { respond(dispatch, answer.first, answer.second); },
+                              Qt::QueuedConnection);
+    return QStringLiteral("{\"ok\":true}");
+}
+
+void RpcConfigureRequesterBackend::answerHeld(bool ok, QString error) {
+    const QStringList held = m_held;
+    m_held.clear();
+    for (const QString& dispatch : held) respond(dispatch, ok, error);
+}
+
+void RpcConfigureRequesterBackend::respond(const QString& dispatch, bool ok, const QString& error) {
+    if (!isContextReady()) return;
+    modules().bind_intents(kIntents).respondAsync(dispatch, ok, QStringLiteral("{}"), ok ? QString() : error,
+        [this](QString reply) {
+            setLastRespond(parse(reply).value(QStringLiteral("ok")).toBool() ? QStringLiteral("taken")
+                                                                           : QStringLiteral("refused"));
+            setResponds(responds() + 1);
+        },
+        Timeout(kCallMs));
+}
+
 void RpcConfigureRequesterBackend::setOutcome(const QString& outcome) {
     setStatus(QStringLiteral("#%1 %2").arg(m_number).arg(outcome));
 }
