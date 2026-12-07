@@ -55,30 +55,24 @@ Item {
         function onViewModuleReadyChanged(moduleName, isReady) {
             if (moduleName === "eth_rpc_ui") root.ready = isReady && root.backend !== null
         }
-
-        // Endpoints and verified-routing mode are what this app is; being brought here IS
-        // the request, so answer at once. `handoff: true` leaves the user here afterwards.
-        // Basecamp's QML intent path, which eth_wallet_ui still asks on from its view. Through
-        // intents_module the backend's deliver() answers instead.
-        function onIntentRequested(requestId, intent, params, requesterName) {
-            if (intent !== "evm.rpc.configure") return
-            logos.respond(requestId, true, ({}), "")
-        }
     }
 
-    // Ask whoever provides verified routing to take over. The note above stays on screen
-    // whatever happens — it is the instruction to follow by hand, and it is the only thing
-    // left if nothing can service this.
+    // Ask whoever provides verified routing to take over; the backend asks, through
+    // intents_module. The note above stays on screen whatever happens — it is the instruction
+    // to follow by hand, and it is the only thing left if nothing can service this.
     function operateVerifiedRouting() {
         root.routingNote = ""
-        logos.request("evm.verified_routing.operate", ({}), function (res) {
-            if (res.ok) return
-            // `cancelled` is the user saying no, not a failure to report back at them.
-            if (res.error === "cancelled") return
-            root.routingNote = res.error === "unavailable"
-                ? "Nothing on this device offers to do that — follow the note above."
-                : "That request did not go through (" + res.error + ")."
-        })
+        root.backend.askOperateVerifiedRouting()
+    }
+    readonly property var routing: ready ? j(backend.routingJson, "{}") : ({})
+    onRoutingChanged: {
+        var r = root.routing
+        if (r.state === "asking") root.routingNote = ""
+        // `cancelled` is the user saying no, not a failure to report back at them.
+        if (r.state !== "error" || r.error === "cancelled") return
+        root.routingNote = r.error === "unavailable"
+            ? "Nothing on this device offers to do that — follow the note above."
+            : "That request did not go through (" + r.error + ")."
     }
 
     function j(text, fallback) {

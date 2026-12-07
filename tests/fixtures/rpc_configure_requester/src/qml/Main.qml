@@ -1,7 +1,7 @@
 import QtQuick
 
 // The button asks for evm.rpc.configure on its click. tests/intents.mjs reads
-// requester.status.
+// requester.status, and sets how evm.verified_routing.operate is answered through `backend`.
 Rectangle {
     id: root
     objectName: "requester.root"

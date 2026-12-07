@@ -5,7 +5,7 @@
   "type": "ui_qml",
   "interface": "universal",
   "category": "testing",
-  "description": "Test fixture for eth_rpc_ui: an app whose backend asks for evm.rpc.configure through intents_module (not a real app)",
+  "description": "Test fixture for eth_rpc_ui: an app whose backend asks for evm.rpc.configure and provides evm.verified_routing.operate, through intents_module (not a real app)",
   "main": "rpc_configure_requester_plugin",
   "backend": "module",
   "icon": "src/icons/icon.png",
@@ -16,6 +16,9 @@
   ],
   "uses": [
     { "intent": "evm.rpc.configure", "cardinality": "single" }
+  ],
+  "provides": [
+    { "intent": "evm.verified_routing.operate" }
   ],
   "codegen": {
     "rep": "src/RpcConfigureRequester.rep",

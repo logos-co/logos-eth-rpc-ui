@@ -88,13 +88,25 @@ configuration, like the rest of the form; removing a chain here leaves its beaco
 ## Intents
 
 The app provides `evm.rpc.configure`, a hand-off: being brought here is the request. Its
-backend, `eth_rpc_ui_backend`, takes it from `intents_module` (`deliver()`) and answers at once;
-an app still asking on Basecamp's QML intent path (`eth_wallet_ui`, from its view) reaches the
-view, which answers the same way.
+backend, `eth_rpc_ui_backend`, takes it from `intents_module` (`deliver()`) and answers at once.
+An answer `intents_module` doesn't take is logged and not sent again: the person is already
+here. A request that comes as the app closes is answered `failed`, and closing waits until
+`intents_module` has replied to every answer, or the call has timed out; once the app has
+closed, a request is refused, as the host may tear the backend down before an answer could go
+out. From the moment the app starts closing, the backend calls `eth_rpc_module` and
+`beacon_api_module` no more: the verdict poll stops, and the events and the slots return.
 
-It asks for `evm.verified_routing.operate` when a verdict names something to go and do. That ask
-stays on the view's QML path: the Verified Proxy app answers it only there, and each path reaches
-only its own providers.
+It asks for `evm.verified_routing.operate` when a verdict names something to go and do: the
+view hands the ask to its backend (`askOperateVerifiedRouting`), which makes it through
+`intents_module`, and reads how it went (`routingJson`). A newer ask withdraws the one it
+replaces, closing the app withdraws the ask still open (one still on its way once
+`intents_module` takes it) and waits for every withdrawal, those sent before as well. Whenever
+the subscription to `intents_module` is armed, the first time or after a restart, the open
+request is read again: a settle sent before then is not missed, and a request a restarted
+`intents_module` no longer holds (`unknown_handle`) ends as `failed`. Neither direction uses
+Basecamp's QML intent path, so an app still asking for `evm.rpc.configure` from its view, or a
+Verified Proxy app answering only there, is not reached: release this with the
+`eth_wallet_ui` and `verified_proxy_ui` that ask and answer through `intents_module`.
 
 ## Known limits
 
@@ -119,11 +131,18 @@ nix build '.#lgx'
 `nix` only sees git-tracked files: `git add -A` before every build.
 
 `nix run .#ui-tests` runs `tests/*.mjs` in Basecamp's standalone mode, with
-`tests/fixtures/rpc_configure_requester` (an app whose backend asks for `evm.rpc.configure`)
-installed beside this one. The `intent-provider` check builds the backend and checks that it
-takes `intents_module`'s deliveries:
+`tests/fixtures/rpc_configure_requester` (an app whose backend asks for `evm.rpc.configure` and
+provides `evm.verified_routing.operate`) installed beside this one, and a request opening only
+soon after a click in the asking app (`--intents-attention interactive`). The `intent-provider`
+check builds the backend and checks that it takes `intents_module`'s deliveries; CI fails on any
+`logos.request`, `logos.respond` or `onIntentRequested` in the view. `backend-tests`
+(`tests/backend`, in CI) builds the backend against fakes of the SDK the builder generates and
+drives `deliver()` and the routing ask through closing the app with answers, requests and
+withdrawals still out and through the subscription arming, and checks that nothing calls a
+module once the app is closing:
 
 ```bash
 nix run .#ui-tests
 nix build .#checks.aarch64-darwin.intent-provider
+nix build .#checks.aarch64-darwin.backend-tests
 ```

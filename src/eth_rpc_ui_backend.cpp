@@ -36,7 +36,10 @@ constexpr int kBeaconTestMarginMs = 5000;
 
 const QString kIntentsModule = QStringLiteral("intents_module");
 const QString kConfigureIntent = QStringLiteral("evm.rpc.configure");
+const QString kRoutingIntent = QStringLiteral("evm.verified_routing.operate");
 constexpr int kIntentCallMs = 10000;
+// A withdrawal sent as the app closes: the unload doesn't wait longer than this.
+constexpr int kUnloadCallMs = 2000;
 
 QJsonObject parseObject(const QString &reply)
 {
@@ -166,6 +169,23 @@ void EthRpcUiBackend::onContextReady()
         });
     });
 
+    // A request of this app's was answered: pull the answer, on a clean stack.
+    modules().bind_intents(kIntentsModule).onSettled([this](const QString &handle) {
+        QTimer::singleShot(0, this, [this, handle] { fetchRouting(handle); });
+    });
+    // Armed, the first time or again: a settle sent before then never came, so the open request
+    // is read again. One intents_module doesn't hold (it started over) answers unknown_handle
+    // and ends as failed.
+    modules().bind_intents(kIntentsModule).onSubscriptionStatus([this](logos::SubStatus status, std::uint64_t generation) {
+        if (status != logos::SubStatus::Armed)
+            return;
+        QTimer::singleShot(0, this, [this, generation] {
+            if (generation > 1 && !m_routingAsk.handle.isEmpty())
+                qInfo() << "eth_rpc_ui: intents_module started over; reading its request again";
+            fetchRouting(m_routingAsk.handle);
+        });
+    });
+
     // The roster is eth_rpc's, so a device with no wallet seeding it yet would list nothing.
     // Idempotent, and a built-in chain the user removed stays removed.
     modules().eth_rpc_module.init_defaults();
@@ -176,6 +196,8 @@ void EthRpcUiBackend::onContextReady()
 
 void EthRpcUiBackend::refresh()
 {
+    if (m_unloading)
+        return;  // the app is closing: nothing new starts
     setBusy(true);
     setLastError(QString());
 
@@ -222,6 +244,8 @@ void EthRpcUiBackend::refresh()
 
 void EthRpcUiBackend::selectChain(int chainId)
 {
+    if (m_unloading)
+        return;
     if (chainId <= 0)
         return;
     if (chainId != selectedChainId()) {
@@ -241,6 +265,8 @@ void EthRpcUiBackend::selectChain(int chainId)
 
 void EthRpcUiBackend::setEndpoint(int chainId, QString url)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     const QString trimmed = url.trimmed();
     if (trimmed.isEmpty()) {
@@ -257,6 +283,8 @@ void EthRpcUiBackend::setEndpoint(int chainId, QString url)
 
 void EthRpcUiBackend::setChainEnabled(int chainId, bool enabled)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     if (!failed(modules().eth_rpc_module.set_chain_enabled(chainId, enabled),
                 QStringLiteral("network availability")))
@@ -265,6 +293,8 @@ void EthRpcUiBackend::setChainEnabled(int chainId, bool enabled)
 
 void EthRpcUiBackend::changeNetworkScope(QString scope)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     if (!failed(modules().eth_rpc_module.set_network_scope(scope),
                 QStringLiteral("network scope")))
@@ -274,6 +304,8 @@ void EthRpcUiBackend::changeNetworkScope(QString scope)
 void EthRpcUiBackend::setMetadata(int chainId, QString name, QString nativeSymbol,
                                   int nativeDecimals, int testnet)
 {
+    if (m_unloading)
+        return;
     QJsonObject patch;
     patch[QStringLiteral("name")] = name.trimmed().isEmpty()
         ? QJsonValue(QJsonValue::Null) : QJsonValue(name.trimmed());
@@ -291,6 +323,8 @@ void EthRpcUiBackend::setMetadata(int chainId, QString name, QString nativeSymbo
 
 void EthRpcUiBackend::setVerifiedProxyMode(int chainId, QString mode)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     failed(modules().eth_rpc_module.set_verified_proxy_mode(chainId, mode),
            QStringLiteral("verified routing"));
@@ -304,6 +338,8 @@ void EthRpcUiBackend::setVerifiedProxyMode(int chainId, QString mode)
 
 void EthRpcUiBackend::setTimeouts(int chainId, int timeoutSecs, int verifiedTimeoutSecs)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     const QString reply =
         modules().eth_rpc_module.patch_chain_transport(chainId, timeoutSecs, verifiedTimeoutSecs);
@@ -319,6 +355,8 @@ void EthRpcUiBackend::setTimeouts(int chainId, int timeoutSecs, int verifiedTime
 
 void EthRpcUiBackend::removeChain(int chainId)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     if (!modules().eth_rpc_module.remove_chain_config(chainId))
         setLastError(QStringLiteral("chain %1 had no stored configuration to remove").arg(chainId));
@@ -333,6 +371,8 @@ void EthRpcUiBackend::removeChain(int chainId)
 
 void EthRpcUiBackend::testEndpoint(int chainId)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     quint64 slot = 0;
     if (!m_probeInFlight.take(kCallBudgetMs, &slot))
@@ -370,6 +410,8 @@ void EthRpcUiBackend::testEndpoint(int chainId)
 
 void EthRpcUiBackend::refreshVerdict()
 {
+    if (m_unloading)
+        return;
     const int chain = selectedChainId();
     if (chain <= 0) {
         setVerdictJson(QStringLiteral("{}"));
@@ -407,6 +449,8 @@ void EthRpcUiBackend::applyVerdict(const QString &verdictJson, int chainId)
 
 void EthRpcUiBackend::refreshBeacon()
 {
+    if (m_unloading)
+        return;
     const int chain = selectedChainId();
     if (chain <= 0) {
         setBeaconJson(QStringLiteral("{}"));
@@ -445,6 +489,8 @@ void EthRpcUiBackend::refreshBeacon()
 
 void EthRpcUiBackend::addBeaconProvider(int chainId, QString endpoint, QString id)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     const QString trimmed = endpoint.trimmed();
     if (trimmed.isEmpty()) {
@@ -461,6 +507,8 @@ void EthRpcUiBackend::addBeaconProvider(int chainId, QString endpoint, QString i
 
 void EthRpcUiBackend::setBeaconProviderEnabled(int chainId, QString id, bool enabled)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     failed(modules().beacon_api_module.set_provider_enabled(chainId, id, enabled),
            QStringLiteral("beacon provider"), QStringLiteral("beacon_api"));
@@ -470,6 +518,8 @@ void EthRpcUiBackend::setBeaconProviderEnabled(int chainId, QString id, bool ena
 
 void EthRpcUiBackend::removeBeaconProvider(int chainId, QString id)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     failed(modules().beacon_api_module.remove_provider(chainId, id),
            QStringLiteral("beacon provider"), QStringLiteral("beacon_api"));
@@ -481,6 +531,8 @@ void EthRpcUiBackend::removeBeaconProvider(int chainId, QString id)
 
 void EthRpcUiBackend::testBeaconProvider(int chainId, QString id)
 {
+    if (m_unloading)
+        return;
     setLastError(QString());
     const QJsonObject shown = parseObject(beaconJson());
     const int timeoutSecs = shown.value(QStringLiteral("chainId")).toInt() == chainId
@@ -525,6 +577,8 @@ void EthRpcUiBackend::testBeaconProvider(int chainId, QString id)
 void EthRpcUiBackend::setBeaconTransport(int chainId, QString proxy, bool proxyRequired,
                                          int timeoutSecs)
 {
+    if (m_unloading)
+        return;
     const QString p = proxy.trimmed();
     QJsonObject patch{
         {QStringLiteral("proxy"), p.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(p)},
@@ -546,16 +600,141 @@ QString EthRpcUiBackend::deliver(const QString &dispatch, const QString &intent,
 {
     if (intent != kConfigureIntent || !isContextReady())
         return QStringLiteral("{\"ok\":false}");
+    // The unload is done and the host may tear the backend down: an answer could be lost.
+    if (m_unloadDone) {
+        qWarning().noquote() << "eth_rpc_ui: unloaded, so" << kConfigureIntent << dispatch << "is refused";
+        return QStringLiteral("{\"ok\":false}");
+    }
     qInfo().noquote() << "eth_rpc_ui:" << kConfigureIntent << "for" << requester;
-    // Answered after this call returns: intents_module takes the delivery first.
-    QTimer::singleShot(0, this, [this, dispatch] { respondIntent(dispatch, true, QString()); });
+    ++m_answering;  // until intents_module has replied to its answer: the unload waits for it
+    // Answered after this call returns: intents_module takes the delivery first. As the app
+    // unloads it is answered failed: the app went before it could be used.
+    QTimer::singleShot(0, this, [this, dispatch] {
+        if (m_unloading)
+            respondIntent(dispatch, false, QStringLiteral("failed"), kUnloadCallMs);
+        else
+            respondIntent(dispatch, true, QString(), kIntentCallMs);
+    });
     return QStringLiteral("{\"ok\":true}");
 }
 
-void EthRpcUiBackend::respondIntent(const QString &dispatch, bool ok, const QString &error)
+// Asked when a verdict names something to go and do. A newer ask withdraws the one it replaces.
+void EthRpcUiBackend::askOperateVerifiedRouting()
 {
-    if (dispatch.isEmpty() || !isContextReady())
+    withdraw(m_routingAsk.begin());
+    setRoutingJson(compact(m_routingAsk.state(QStringLiteral("asking"))));
+    if (!isContextReady() || m_unloading) {
+        setRoutingJson(compact(m_routingAsk.state(QStringLiteral("error"), QStringLiteral("failed"))));
         return;
-    modules().bind_intents(kIntentsModule).respondAsync(dispatch, ok, QStringLiteral("{}"),
-        ok ? QString() : error, [](QString) {}, Timeout(kIntentCallMs));
+    }
+    const int n = m_routingAsk.number;
+    ++m_requesting;
+    modules().bind_intents(kIntentsModule).requestAsyncResult(kRoutingIntent, QStringLiteral("{}"),
+        [this, n](logos::AsyncResult<QString> reply) {
+            --m_requesting;
+            IntentAsk::Open stale;
+            const QJsonObject s = m_routingAsk.requested(n, reply.ok(), parseObject(reply.value), &stale);
+            // Replaced meanwhile, or the app closing: what intents_module took is withdrawn.
+            withdraw(stale);
+            finishUnload();
+            if (s.isEmpty())
+                return;
+            setRoutingJson(compact(s));
+            if (s.value(QStringLiteral("state")).toString() == QLatin1String("waiting"))
+                fetchRouting(m_routingAsk.handle);
+        },
+        Timeout(kIntentCallMs));
+}
+
+void EthRpcUiBackend::fetchRouting(const QString &handle)
+{
+    if (handle.isEmpty() || handle != m_routingAsk.handle || !isContextReady())
+        return;
+    modules().bind_intents(kIntentsModule).resultAsyncResult(handle, m_routingAsk.receipt,
+        [this, handle](logos::AsyncResult<QString> reply) {
+            const QJsonObject s = m_routingAsk.resulted(handle, reply.ok(), parseObject(reply.value));
+            if (!s.isEmpty())
+                setRoutingJson(compact(s));
+        },
+        Timeout(kIntentCallMs));
+}
+
+void EthRpcUiBackend::withdraw(const IntentAsk::Open &open)
+{
+    if (open.handle.isEmpty() || !isContextReady())
+        return;
+    // Counted until intents_module replies, also one sent before the app started closing: the
+    // unload waits for each.
+    ++m_withdrawing;
+    modules().bind_intents(kIntentsModule).cancelAsyncResult(open.handle, open.receipt,
+        [this](logos::AsyncResult<QString>) {
+            --m_withdrawing;
+            finishUnload();
+        },
+        Timeout(m_unloading ? kUnloadCallMs : kIntentCallMs));
+}
+
+LogosShutdown EthRpcUiBackend::aboutToUnload()
+{
+    // Nobody is left here to hear the routing ask's answer: it is withdrawn. One whose request()
+    // call is still on its way is withdrawn when its reply brings the handle, within that call's
+    // budget. The unload waits for all of it, for a withdrawal sent earlier when a newer ask
+    // replaced one, and for the answers to evm.rpc.configure: those already sent, and those to
+    // deliveries taken but not yet answered, or taken during the unload. Every call has a
+    // Timeout, so the wait ends. The provider isn't told: what it shows stays up.
+    m_unloading = true;
+    m_verdictPoll.stop();
+    withdraw(m_routingAsk.drop());
+    m_unloadWaits = m_requesting > 0 || m_withdrawing > 0 || m_answering > 0;
+    if (m_unloadWaits) {
+        qInfo().noquote() << "eth_rpc_ui: closing once intents_module has answered" << m_requesting
+                          << "request(s) on their way," << m_withdrawing << "withdrawal(s) and"
+                          << m_answering << "answer(s)";
+        return LogosShutdown::Asynchronous;
+    }
+    m_unloadDone = true;
+    return LogosShutdown::Synchronous;
+}
+
+// unloadFinished() runs once, after the last reply. After that a delivery is refused.
+void EthRpcUiBackend::finishUnload()
+{
+    if (!m_unloadWaits || m_requesting > 0 || m_withdrawing > 0 || m_answering > 0)
+        return;
+    m_unloadWaits = false;
+    m_unloadDone = true;
+    unloadFinished();
+}
+
+// A hand-off: being brought here was the whole request, so an answer intents_module doesn't
+// take is logged, not tried again. A refusal is final: it no longer holds the delivery.
+// The delivery is counted from deliver() until this answer's call has ended.
+void EthRpcUiBackend::respondIntent(const QString &dispatch, bool ok, const QString &error,
+                                    int timeoutMs)
+{
+    const auto answered = [this] {
+        --m_answering;
+        finishUnload();
+    };
+    if (dispatch.isEmpty()) {
+        answered();
+        return;
+    }
+    if (!isContextReady()) {
+        qWarning().noquote() << "eth_rpc_ui: the answer to" << kConfigureIntent << dispatch
+                             << "was not sent: no intents_module";
+        answered();
+        return;
+    }
+    modules().bind_intents(kIntentsModule).respondAsyncResult(dispatch, ok, QStringLiteral("{}"),
+        ok ? QString() : error,
+        [dispatch, answered](logos::AsyncResult<QString> reply) {
+            if (!reply.ok() || !replyOk(reply.value))
+                qWarning().noquote() << "eth_rpc_ui: intents_module did not take the answer to"
+                                     << kConfigureIntent << dispatch << "-"
+                                     << (reply.ok() ? QStringLiteral("refused: ") + reply.value
+                                                    : QStringLiteral("no reply"));
+            answered();
+        },
+        Timeout(timeoutMs));
 }
